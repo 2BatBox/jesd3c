@@ -47,6 +47,10 @@ const char* input = "\u0002JESD3-C parser fixture\n"
                     " R1234ABCD*\n"
                     " T10*\u00037BCA";
 
+const char* in2 = "*1\n"
+                  "\u0002*QF8*F0*L0 10000001*C0081*\n"
+                  "\u0003055D";
+
 struct EventConsumer {
 
 	virtual ~EventConsumer() {};
