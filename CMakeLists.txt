@@ -7,4 +7,5 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g3 -Wall")
 
 include_directories(${PROJECT_SOURCE_DIR})
 add_executable(jesd3c src/main.cpp
-        src/EventConsumer.h)
+        src/Reader.h
+        src/jesd3c.h)

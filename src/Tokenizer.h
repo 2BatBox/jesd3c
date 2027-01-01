@@ -1,68 +1,54 @@
 #pragma once
 
+#include "jesd3c.h"
+
 #include <cstdlib>
 #include <cctype>
 
+namespace jesd3c {
+
 struct Tokenizer {
 
-	static const char STX = 0x02;
-	static const char ETX = 0x03;
-
-	enum FieldType : char {
-		FIELD_RESERVED      = '#', // See 4.1 General Field Syntax.
-		FIELD_UNKNOWN       = '?', // See 4.1 General Field Syntax.
-
-		FIELD_NOTE          = 'N', // See 5.2 Note (N).
-		FIELD_DEVICE_DEF    = 'D', // See 5.3 Device Definitition (D).
-		FIELD_VALUE_FUSES   = 'f', // See 5.4 Values (QF, QP, QV).
-		FIELD_VALUE_PINS    = 'p', // See 5.4 Values (QF, QP, QV).
-		FIELD_VALUE_VECTORS = 'q', // See 5.4 Values (QF, QP, QV).
-
-		FIELD_FUSE_DEFAULT  = 'F', // See 6.2 Fuse Default State (F).
-		FIELD_FUSE_LIST     = 'L', // See 6.3 Fuse List (L).
-		FIELD_FUSE_CHECKSUM = 'C', // See 6.4 Fuse Checksum (C).
-		FIELD_FUSE_ELEC_BIN = 'E', // See 6.5 Electrical Fuse Data (E, EH).
-		FIELD_FUSE_ELEC_HEX = 'e', // See 6.5 Electrical Fuse Data (E, EH).
-		FIELD_USER_DATA_BIN = 'U', // See 6.6 User Data (U, UA, UH).
-		FIELD_USER_DATA_TXT = 'a', // See 6.6 User Data (U, UA, UH).
-		FIELD_USER_DATA_HEX = 'h', // See 6.6 User Data (U, UA, UH).
-		FIELD_DEVICE_ID     = 'J', // See 6.7 Device Identification. (J).
-
-		FIELD_TEST_DEFAULT  = 'X', // See 7.2 Default Test Condition. (X).
-		FIELD_TEST_VECTOR   = 'V', // See 7.3 Test Vector. (V).
-		FIELD_TEST_PIN      = 'P', // See 7.4 Pin Sequence. (P).
-
-		FIELD_FUSE_SECURITY = 'G', // See 8.1 Security Fuse (G).
-		FIELD_SIG_INPUT     = 'S', // See 8.2 Signature analisys Test (S, R, T).
-		FIELD_SIG_RESULT    = 'R', // See 8.2 Signature analisys Test (S, R, T).
-		FIELD_SIG_CYCLES    = 'T', // See 8.2 Signature analisys Test (S, R, T).
-		FIELD_ACCESS_TIME   = 'A', // See 8.3 Access Time (A).
+	enum class TokenType : char {
+		DOCUMENT_START = '>',    // See 3.1 Protocol Syntax.
+		DOCUMENT_STOP = '<',      // See 3.1 Protocol Syntax.
+		FIELD_START = 'F',
+		FIELD_STOP = '*',
+		SPACE = '_',            // ' ', '\t', '\r', '\n'
+		NUMBER = 'N',           // Any HEX digits sequence.
+		STRING = 'S',           // Any printable characters except spaces and '*'.
+		UNKNOWN = 'U',          // Any other characters.
+		END_OF_STRING = '.'     // The end of the string has been reached.
 	};
 
-	enum TokenType : char {
-		START_OF_TEXT       = '>',  // See 3.1 Protocol Syntax.
-		END_OF_TEXT         = '<',  // See 3.1 Protocol Syntax.
-		FIELD_START         = 'F',
-		FIELD_STOP          = '*',
-		SPACE               = '_',  // ' ', '\t', '\r', '\n'
-		NUMBER              = 'N',  // Any HEX digits sequence.
-		STRING              = 'S',  // Any printable characters except spaces and '*'.
-		UNKNOWN             = 'U',  // Any other characters.
-		END_OF_STRING       = '.'   // The end of the string has been reached.
-	};
+	static const char* token_type_name(const TokenType type) {
+		switch(type) {
+			case TokenType::DOCUMENT_START : return "DOCUMENT_START";
+			case TokenType::DOCUMENT_STOP : return "DOCUMENT_STOP";
+			case TokenType::FIELD_START : return "FIELD_START";
+			case TokenType::FIELD_STOP : return "FIELD_STOP";
+			case TokenType::SPACE : return "SPACE";
+			case TokenType::NUMBER : return "NUMBER";
+			case TokenType::STRING : return "STRING";
+			case TokenType::UNKNOWN : return "UNKNOWN";
+			case TokenType::END_OF_STRING : return "END_OF_STRING";
+			default:  return "?";
+		}
+	}
 
-private:
+protected:
 
 	const char* _str;
 	size_t _chars_left;
 	size_t _token_len;
 	TokenType _token_type;
 	FieldType _field_type;
+	size_t _line;
 
 public:
 
-	Tokenizer(const char* str, const size_t str_len) noexcept :
-		_str(str), _chars_left(str_len), _token_len(0), _token_type(TokenType::UNKNOWN), _field_type(FieldType::FIELD_UNKNOWN) {}
+	Tokenizer(const char* str, const size_t str_len) noexcept:
+		_str(str), _chars_left(str_len), _token_len(0), _token_type(TokenType::UNKNOWN), _field_type(FieldType::FIELD_UNKNOWN), _line(1u) {}
 
 	~Tokenizer() noexcept = default;
 
@@ -70,6 +56,7 @@ public:
 	FieldType field_type() const noexcept   { return _field_type; }
 	const char* token_data() const noexcept { return _str; }
 	size_t token_data_len() const noexcept  { return _token_len; }
+	size_t line() const noexcept            { return _line; }
 
 	bool token_read() {
 		skip_token();
@@ -81,17 +68,17 @@ public:
 		return _token_len > 0;
 	}
 
-private:
+protected:
 
 	void read_token() noexcept {
 		const char ch = *_str;
-		switch (ch) {
-			case STX:
-				set_token(TokenType::START_OF_TEXT, 1u);
+		switch(ch) {
+			case DOCUMENT_START:
+				set_token(TokenType::DOCUMENT_START, 1u);
 				break;
 
-			case ETX:
-				set_token(TokenType::END_OF_TEXT, 1u);
+			case DOCUMENT_STOP:
+				set_token(TokenType::DOCUMENT_STOP, 1u);
 				break;
 
 			case '*':
@@ -102,15 +89,15 @@ private:
 			case '\t' :
 			case '\r' :
 			case '\n' :
-				set_token(TokenType::SPACE, acc_space(1u));
+				set_token(TokenType::SPACE, acc_space(0));
 				break;
 
 			default:
 				if(_token_type == TokenType::FIELD_STOP) {
 					read_field_name();
 				} else if(isprint(static_cast<unsigned char>(ch))) {
-					set_token(TokenType::STRING, acc_string());
-					if(is_token_number()) {
+					set_token(TokenType::STRING, acc_string(1u));
+					if(is_number_token()) {
 						_token_type = TokenType::NUMBER;
 					}
 				} else {
@@ -123,7 +110,7 @@ private:
 	void read_field_name() noexcept {
 		size_t offset = 0;
 		FieldType field_type = FieldType::FIELD_UNKNOWN;
-		
+
 		if(offset < _chars_left) {
 			const char fchar_first = _str[offset];
 			++offset;
@@ -143,8 +130,7 @@ private:
 				case FieldType::FIELD_SIG_INPUT:
 				case FieldType::FIELD_SIG_RESULT:
 				case FieldType::FIELD_SIG_CYCLES:
-				case FieldType::FIELD_ACCESS_TIME:
-					field_type = static_cast<FieldType>(fchar_first);
+				case FieldType::FIELD_ACCESS_TIME: field_type = static_cast<FieldType>(fchar_first);
 					break;
 
 				case 'B':
@@ -155,8 +141,7 @@ private:
 				case 'O':
 				case 'W':
 				case 'Y':
-				case 'Z':
-					field_type = FieldType::FIELD_RESERVED;
+				case 'Z': field_type = FieldType::FIELD_RESERVED;
 					break;
 
 				case 'Q':
@@ -166,56 +151,53 @@ private:
 							case 'F': field_type = FieldType::FIELD_VALUE_FUSES; ++offset; break;
 							case 'P': field_type = FieldType::FIELD_VALUE_PINS; ++offset; break;
 							case 'V': field_type = FieldType::FIELD_VALUE_VECTORS; ++offset; break;
-
-							default:
-								break;
+							default: break;
 						}
 					}
 					break;
 
-				case FieldType::FIELD_FUSE_ELEC_BIN:
-					field_type = FieldType::FIELD_FUSE_ELEC_BIN;
+				case FieldType::FIELD_FUSE_ELEC_BIN: field_type = FieldType::FIELD_FUSE_ELEC_BIN;
 					if((offset < _chars_left) && (_str[offset] == 'H')) {
 						field_type = FieldType::FIELD_FUSE_ELEC_HEX;
 						++offset;
 					}
 					break;
 
-				case FieldType::FIELD_USER_DATA_BIN:
-					field_type = FieldType::FIELD_USER_DATA_BIN;
+				case FieldType::FIELD_USER_DATA_BIN: field_type = FieldType::FIELD_USER_DATA_BIN;
 					if((offset < _chars_left) && ((_str[offset] == 'A') || (_str[offset] == 'H'))) {
 						field_type = (_str[offset] == 'A') ? FieldType::FIELD_USER_DATA_TXT : FieldType::FIELD_USER_DATA_HEX;
 						++offset;
 					}
 					break;
 
-				default:
-					break;
+				default: break;
 			}
 
 			set_token(TokenType::FIELD_START, offset, field_type);
-			
+
 		} else {
 			set_token(TokenType::UNKNOWN, offset);
 		}
 
 	}
 
-	size_t acc_space(size_t offset) const noexcept {
+	size_t acc_space(size_t offset) noexcept {
 		while((offset < _chars_left) && isspace(static_cast<unsigned char>(_str[offset]))) {
+			if(_str[offset] == '\n') {
+				++_line;
+			}
 			offset++;
 		}
 		return offset;
 	}
 
-	size_t acc_string() const noexcept {
-		size_t offset = 0u;
+	size_t acc_string(size_t offset) const noexcept {
 		while(
 			(offset < _chars_left) &&
 			(_str[offset] != '*') &&
 			isprint(static_cast<unsigned char>(_str[offset])) &&
 			(not isspace(static_cast<unsigned char>(_str[offset])))
-		) {
+			) {
 			offset++;
 		}
 		return offset;
@@ -237,7 +219,7 @@ private:
 		_token_len = 0;
 	}
 
-	bool is_token_number() const {
+	bool is_number_token() const {
 		bool result = true;
 		size_t offset = 0;
 		while((offset < _token_len) && result) {
@@ -248,3 +230,5 @@ private:
 	}
 
 };
+
+} // namespace jesd3c
