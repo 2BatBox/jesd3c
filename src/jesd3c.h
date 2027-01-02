@@ -6,14 +6,19 @@
 
 namespace jesd3c {
 
-static constexpr char DOCUMENT_START = 0x02;
-static constexpr char DOCUMENT_STOP = 0x03;
-
 using Checksum_t = uint16_t;
 using UInteger_t = uint32_t;
 using Bit_t = bool;
+using Hex_t = uint8_t;
 using BitList_t = std::vector<Bit_t>;
+using HexList_t = std::vector<Hex_t>;
 using String_t = std::string;
+
+static constexpr char DOCUMENT_START = 0x02;
+static constexpr char DOCUMENT_STOP = 0x03;
+static constexpr char FIELD_TERMINATOR = '*';
+static constexpr Bit_t BIT_LOW = false;
+static constexpr Bit_t BIT_HIGH = true;
 
 enum FieldType : char {
 	FIELD_RESERVED = '#',       // See 4.1 General Field Syntax.

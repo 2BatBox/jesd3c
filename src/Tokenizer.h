@@ -17,8 +17,8 @@ struct Tokenizer {
 		SPACE = '_',            // ' ', '\t', '\r', '\n'
 		NUMBER = 'N',           // Any HEX digits sequence.
 		STRING = 'S',           // Any printable characters except spaces and '*'.
-		UNKNOWN = 'U',          // Any other characters.
-		END_OF_STRING = '.'     // The end of the string has been reached.
+		END_OF_STRING = '.',    // The end of the string has been reached.
+		UNKNOWN = 'U'           // Any unknown characters.
 	};
 
 	static const char* token_type_name(const TokenType type) {
@@ -61,7 +61,7 @@ public:
 	bool token_read() {
 		skip_token();
 		if(_chars_left) {
-			read_token();
+			token_next();
 		} else {
 			set_token(TokenType::END_OF_STRING, 0u);
 		}
@@ -70,26 +70,18 @@ public:
 
 protected:
 
-	void read_token() noexcept {
+	void token_next() noexcept {
 		const char ch = *_str;
 		switch(ch) {
-			case DOCUMENT_START:
-				set_token(TokenType::DOCUMENT_START, 1u);
-				break;
-
-			case DOCUMENT_STOP:
-				set_token(TokenType::DOCUMENT_STOP, 1u);
-				break;
-
-			case '*':
-				set_token(TokenType::FIELD_STOP, acc_space(1u));
-				break;
+			case DOCUMENT_START:    set_token(TokenType::DOCUMENT_START, 1u); break;
+			case DOCUMENT_STOP:     set_token(TokenType::DOCUMENT_STOP, 1u); break;
+			case FIELD_TERMINATOR:  set_token(TokenType::FIELD_STOP, acc_space(1u)); break;
 
 			case ' ' :
 			case '\t' :
 			case '\r' :
 			case '\n' :
-				set_token(TokenType::SPACE, acc_space(0));
+				set_token(TokenType::SPACE, acc_space(1u));
 				break;
 
 			default:
@@ -105,6 +97,8 @@ protected:
 				}
 				break;
 		}
+		update_line();
+		printf("> [ %c : %c ] line:%zu '%.*s'\n", _token_type, _field_type, _line, static_cast<int>(_token_len), _str);
 	}
 
 	void read_field_name() noexcept {
@@ -116,7 +110,6 @@ protected:
 			++offset;
 
 			switch(fchar_first) {
-
 				case FieldType::FIELD_NOTE:
 				case FieldType::FIELD_DEVICE_DEF:
 				case FieldType::FIELD_FUSE_DEFAULT:
@@ -172,21 +165,15 @@ protected:
 
 				default: break;
 			}
-
 			set_token(TokenType::FIELD_START, offset, field_type);
-
 		} else {
 			set_token(TokenType::UNKNOWN, offset);
 		}
-
 	}
 
 	size_t acc_space(size_t offset) noexcept {
 		while((offset < _chars_left) && isspace(static_cast<unsigned char>(_str[offset]))) {
-			if(_str[offset] == '\n') {
-				++_line;
-			}
-			offset++;
+			++offset;
 		}
 		return offset;
 	}
@@ -227,6 +214,27 @@ protected:
 			++offset;
 		}
 		return result;
+	}
+
+	void update_line() {
+		size_t offset = 0;
+		while(offset < _token_len) {
+			switch(_str[offset]) {
+				case '\r':
+					if((offset + 1u == _token_len) || (_str[offset + 1u] != '\n')){
+						++_line;
+					}
+					break;
+
+				case '\n':
+					++_line;
+					break;
+
+				default:
+					break;
+			}
+			++offset;
+		}
 	}
 
 };
